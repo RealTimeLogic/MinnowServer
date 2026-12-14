@@ -8,18 +8,18 @@
  *
  *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
- *			      HEADER
+ *   PROGRAM MODULE
  *
- *   $Id: MSLib.h 4827 2021-08-23 20:44:04Z wini $
+ *   $Id: MSLib.h 7186 2026-12-14 19:18:18Z wini $
  *
- *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2020
+ *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,11 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
- *  
+ */
+
+/*
  *  Minnow Server: SharkSSL WebSocket Server
  */
 
@@ -49,8 +50,8 @@ struct MST;
 
 /* RFC6455 Page 29: Opcode:  4 bits.
  * WS Opcodes with FIN=1. We do not manage WS fragments (FIN=0/1)
- * since it's not really used and the complexity is not something you
- * want in a tiny device.
+ * to keep the implementation small. Payloads are limited to 65535 bytes;
+ * UTF-8 is not validated. Ordinary stream reads may split a frame.
  */
 #define WSOP_Text   0x81
 #define WSOP_Binary 0x82
@@ -63,7 +64,7 @@ struct MST;
 /** @defgroup MSLibErrCodes Minnow Server Error Codes
     @ingroup MSLib
 
-    \brief Error codes returned by functions in the Minnow Server Lib.
+    \brief Errors reported by [Minnow Server](@ref MSLib), the embedded HTTP and WebSocket server.
 
 @{
 */
@@ -103,6 +104,12 @@ struct MST;
 /** Socket write error */
 #define MS_ERR_WRITE                 -18
 
+/** Computing Sec-WebSocket-Accept failed before the upgrade response. */
+#define MS_ERR_WEBSOCKET_HASH        -19
+
+/** The configured browser origin policy refused a WebSocket upgrade. */
+#define MS_ERR_ORIGIN                -20
+
 /** Encrypted ZIP file not supported by ZipFileSystem */
 #define MS_ERR_ENCRYPTED_ZIP         -30
 
@@ -123,6 +130,18 @@ struct MST;
 
 
 #define MAX_HTTP_H_SIZE 20
+
+/** HTTP header timeout in milliseconds after the TLS handshake. The server
+    rounds this setting up to whole seconds and counts changes in
+    baGetUnixTime(). Both the SMQ and SharkSSL ports supply this clock
+    or declare it for the application to implement.
+ */
+#ifndef MS_HTTP_TIMEOUT_MS
+#define MS_HTTP_TIMEOUT_MS 3000
+#endif
+#if MS_HTTP_TIMEOUT_MS < 1 || MS_HTTP_TIMEOUT_MS > 0x7FFFFFFF
+#error MS_HTTP_TIMEOUT_MS must be between 1 and 2147483647
+#endif
 
 /** A page fetch callback function used by function MS_ebServer is
     typically installed when the web application is stored on the
@@ -197,11 +216,18 @@ typedef struct {
    /** All HTTP header values sent by the client. NULL signals end of array.
     */
    U8* hVals[MAX_HTTP_H_SIZE];
+
+   /** In param: optional borrowed, NUL-terminated browser origin such as
+       "https://device:9443". Set before MS_webServer and retain through
+       the call. NULL leaves origin policy to the application. An empty
+       string disables upgrades. Otherwise one exact Origin is required.
+       Authenticate the caller separately before authorizing commands.
+    */
+   const char* allowedOrigin;
 } WssProtocolHandshake;
 
 
-/** The WS protocol is frame based, and struct WssReadState keeps state
-    information for the Minnow Server's #MS_read function.
+/** Tracks the WebSocket frame that [Minnow Server](@ref MSLib) is reading with #MS_read.
  */
 typedef struct
 {
@@ -229,8 +255,8 @@ typedef struct
 /* Minnow Server Transmission Interface
  */
 
-/** The Minnow Server Transmission Buffer is used by the Minnow Server
- * Transmission (MST) class when used in non secure mode. The buffer
+/** Send and receive buffers for plain TCP connections in [Minnow Server](@ref MSLib).
+ * The buffer
  * emulates the SharkSSL send/receive buffer mechanism.
  * The send/receive buffers are set with #MS_setSocket.
  */
@@ -242,9 +268,8 @@ typedef struct {
 } MSTBuf;
 
 
-/** The Minnow Server Transmission Class defines a set of functions
- * for reading and writing socket data either in secure mode using
- * SharkSSL or non secure mode.
+/** Socket transport used by [Minnow Server](@ref MSLib) to read and write data over
+ * TLS with SharkSSL or directly over TCP.
  */
 typedef struct MST
 {
@@ -268,25 +293,22 @@ U8* MST_getSendBufPtr(MST* o);
  */
 U16 MST_getSendBufSize(MST* o);
 
-/** Write data to a secure layer or non secure (standard socket) layer.
-    \param o MST instance
-    \param buf create a pointer (U8* ptr) and pass in the pointer's
-    address when calling this function. The pointer is set to the
-    receive buffer when the functiion returns.
-    \param timeout in milliseconds
+/** Read data to a secure layer or non secure (standard socket) layer.
+    \param o MST *; required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
+    \param buf U8 **; required output pointer to borrowed received bytes, valid until the next operation reuses the receive/TLS buffer.
+    \param timeout U32; wait in milliseconds, or INFINITE_TMO.
 */ 
 int MST_read(MST* o,U8 **buf,U32 timeout);
 
 /** Write data to a secure layer or non secure (standard socket) layer.
-    \param o MST instance
-    \param buf the data to send or NULL if data to send was saved to the
-    return value from MST_getSendBufPtr.
-    \param len 'buf' length
+    \param o MST *; required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
+    \param buf U8 *; input bytes borrowed for this call, or NULL for data already in the send buffer.
+    \param len int; nonnegative byte count. NULL input must fit MST_getSendBufSize; secure copy-mode input is limited to 65535 bytes.
 */ 
 int MST_write(MST* o,U8* buf, int len);
 
 
-/** MS: Minnow Server HTTP(S) and (secure) WebSocket Server
+/** State for [Minnow Server](@ref MSLib), an embedded HTTP and WebSocket server with optional TLS.
  */
 typedef struct
 {
@@ -303,7 +325,7 @@ extern "C" {
 /** @defgroup MsHelperFunc Minnow Server Helper Functions
     @ingroup MSLib
 
-    \brief Minnow Server Helper Functions.
+    \brief Helpers for reading requests and building responses in [Minnow Server](@ref MSLib).
 
 @{
 */
@@ -438,6 +460,16 @@ U8* MS_respCT(MS* o, int* dlen, int contentLen, const U8* extHeader);
 
     <b>Note:</b> WssProtocolHandshake#fetchPage must have been
     initialized for the function to respond to HTTP GET requests.
+
+    WebSocket upgrades require GET, HTTP/1.1, Host, the Upgrade/Connection
+    tokens, version 13, and a base64 key encoding 16 bytes. Invalid upgrades
+    receive HTTP 400. The header through the final CRLF must fit the send
+    buffer whether received together or in parts. Split receives also need
+    room for reassembly in the receive buffer. The header deadline is
+    #MS_HTTP_TIMEOUT_MS with at most 100 ms of idle time per read.
+    Close the connection on timeout or overflow. A rejected
+    WssProtocolHandshake::allowedOrigin check returns #MS_ERR_ORIGIN
+    and sends HTTP 403 if space permits.
 
     \return Zero on successful WebSocket connection upgrade. Returns
     an error code for all other operations, including fetching static
@@ -577,6 +609,8 @@ int MS_close(MS *o, int statusCode);
     \return The payload data length or zero for zero length frames and
     timeout.  The function returns one of the See \link MSLibErrCodes
     Error Codes \endlink on error.
+    An incomplete control frame that reaches the read timeout closes with
+    status 1001. Ordinary data frames may continue after a timeout.
 */
 int MS_read(MS *o,U8 **buf,U32 timeout);
 

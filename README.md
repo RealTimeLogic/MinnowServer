@@ -66,30 +66,36 @@ In addition to the host build environments, we provide a ready-to-use build envi
 
 ### Prerequisites
 
-The Minnow Server has two options for compilation: secure and non-secure. If you want to compile the server in non-secure mode, compile and link it with the porting layer in the SMQ GitHub repository. On the other hand, if you opt for secure mode, compile and link it with the secure porting layer found in the SharkSSL GitHub repository.
+The example serves a web page and communicates with the browser over a WebSocket. For HTTP, the [SMQ repository](https://github.com/RealTimeLogic/SMQ) supplies the socket code in `C/src`. For HTTPS, SharkSSL supplies the socket code and TLS. Both builds run without an SMQ broker by default.
 
-1. Carefully read the [Minnow Server SPA tutorial](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server), which provides details on the complete SPA development process.
-2. follow one of the two options below:
+Both builds use `baGetUnixTime()` for the HTTP header timeout. Windows and POSIX provide it automatically. If your embedded port does not supply a clock, implement `U32 baGetUnixTime(void)` using a clock that advances in seconds. Use UTC Unix time when checking certificate dates.
+
+Choose one of the Linux builds below. Clone the repositories into the same parent directory. The commands use GNU Make's `-o ../src/index.c` option to serve the bundled page. Without this option, the Makefile uploads the web assets to the HTML amalgamator when it detects changes in `www`. See the [Minnow Server SPA tutorial](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server) for details.
 
 #### Non-secure mode (HTTP)
-```
- git clone https://github.com/RealTimeLogic/MinnowServer.git  
- git clone https://github.com/RealTimeLogic/JSON.git  
- git clone https://github.com/RealTimeLogic/SMQ.git
+```sh
+git clone https://github.com/RealTimeLogic/MinnowServer.git
+git clone https://github.com/RealTimeLogic/JSON.git
+git clone https://github.com/RealTimeLogic/SMQ.git
+cd MinnowServer/example/make
+# Select plain HTTP even if SharkSSL is installed alongside SMQ.
+make -o ../src/index.c minnow USE_SHARKSSL=0
+./minnow
 ```
 
-The Minnow Server reference example uses the JSON and SMQ libraries. The SMQ stack is needed even if you do not plan on IoT enabling the reference example since the Minnow Server uses the SMQ TCP/IP porting layer.
+Open `http://localhost/` in your browser. If the console reports another port, include it in the URL, for example `http://localhost:8080/`.
 
 #### Secure mode (HTTPS)
 
-Please note that the Linux makefile is set up to detect SharkSSL automatically, but if you need to compile it for a different target, you can check the dependencies in the makefile.
+The Makefile selects HTTPS automatically when it finds the SharkSSL source. The example certificate uses the host name `device`.
 
-```
-git clone https://github.com/RealTimeLogic/MinnowServer.git  
-git clone https://github.com/RealTimeLogic/JSON.git  
+```sh
+git clone https://github.com/RealTimeLogic/MinnowServer.git
+git clone https://github.com/RealTimeLogic/JSON.git
 git clone https://github.com/RealTimeLogic/SharkSSL.git
 cd MinnowServer/example/make
-make minnow
+# Require SharkSSL for HTTPS and secure WebSockets.
+make -o ../src/index.c minnow USE_SHARKSSL=1
 ./minnow
 ```
 
@@ -107,7 +113,7 @@ Drag and drop the main HTML file www/index.html into your browser window. The Ja
 Log in by using the username 'root' and password 'password'.
 
 ### Compile and run for release mode
-Follow the [Minnow Server design guide](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#deploy) for how to amalgamate and compress all web resources in the 'www' directory. Make sure to select Gzip compression, so the online service creates the required index.c file. Replace example/index.c with the generated file.
+Follow the [Minnow Server design guide](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#deploy) for how to amalgamate and compress all web resources in the 'www' directory. Make sure to select Gzip compression, so the online service creates the required index.c file. Replace `example/src/index.c` with the generated file.
 
 Compile and run the server. You may now load the web interface directly from the server by navigating to http://device.
 
@@ -131,7 +137,7 @@ Start the Mako Server as follows:
 
 mako -l::www (on Linux: ./mako -l::www)
 
-The Mako Server prints the port numbers used in the console. We recommend making sure the Mako Server uses the default HTTP port 80. If not, you will have to change the URL in the Minnow Server reference example by opening example/main.c and by changing the SMQ_URL. Change the URL to the following: portno is the port number the Mako Server is listening on.
+The Mako Server prints the port numbers used in the console. We recommend making sure the Mako Server uses the default HTTP port 80. If not, you will have to change the URL in the Minnow Server reference example by opening `example/src/MinnowRefPlatMain.c` and by changing the SMQ_URL. Change the URL to the following: portno is the port number the Mako Server is listening on.
 
 #define SMQ_URL SMQ_PROTOCOL SMQ_DOMAIN " **:portno**/minnow-smq.lsp?device="
 
@@ -141,9 +147,9 @@ IP-ADDR MakoServer
 
 Where IP-ADDR is the IP address of the computer or VM running the Mako Server.
 
-Alternatively, open example/main.c and search for SMQ_DOMAIN. Change the domain "MakoServer" to the computer's IP address running the Mako Server.
+Alternatively, open `example/src/MinnowRefPlatMain.c` and search for SMQ_DOMAIN. Change the domain "MakoServer" to the computer's IP address running the Mako Server.
 
-Open example/main.c and add the following at the top of the file, just below the initial comment:
+Open `example/src/MinnowRefPlatMain.c` and add the following at the top of the file, just below the initial comment:
 
 #define USE_SMQ
 
@@ -158,13 +164,14 @@ Follow the [Setting up an Online SMQ IoT Broker](https://makoserver.net/articles
 # Files
 
 ## Minnow Server
-* src/MSLib.c - the Minnow Server C source code library.
-* src/MSLib.h - the Minnow Server library header file.
+* [src/MSLib.c](src/MSLib.c) implements the HTTP and WebSocket server.
+* [src/MSLib.h](src/MSLib.h) declares the server API.
+* [WsHandshake.ch](WsHandshake.ch) contains the WebSocket handshake helpers. Keep it one directory above `MSLib.c` when copying the library.
 
 ## Example C code
-* example/src/main.c - the Minnow Server reference example code.
-* example/ JsonStaticAlloc.c - shows how to use JSON with static allocators.
-* example/ index.c - the amalgamated and compressed Single Page App (SPA web page).
+* [example/src/MinnowRefPlatMain.c](example/src/MinnowRefPlatMain.c) runs the reference example.
+* [example/src/JsonStaticAlloc.c](example/src/JsonStaticAlloc.c) shows how to use JSON with static allocators.
+* [example/src/index.c](example/src/index.c) contains the compressed web page.
 
 ## Single Page Application (SPA)
 * www/index.html - the SPA framework.

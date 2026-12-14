@@ -45,10 +45,10 @@
     <ClCompile Include="..\..\..\JSON\src\JVal.c">
       <Filter>JSON</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\SMQ\src\SMQClient.c">
+    <ClCompile Include="..\..\..\SMQ\C\src\SMQClient.c">
       <Filter>IoT</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\SMQ\src\selib.c">
+    <ClCompile Include="..\..\..\SMQ\C\src\selib.c">
       <Filter>SeLib</Filter>
     </ClCompile>
     <ClCompile Include="..\src\MinnowRefPlatMain.c">

@@ -14,8 +14,7 @@ export LNKOFT := -o$(SPACE)
 export LIBPFX := lib
 export LIBEXT := .a
 CFLAGS+=$(XCFLAGS)
-CFLAGS+=-DB_LITTLE_ENDIAN
-CFLAGS+=-Wall -c
+CFLAGS+=-Wall -c -MMD -MP
 ifeq (debug,$(build))
 CFLAGS += -g
 else
@@ -31,58 +30,54 @@ endif
 #Prints info in console
 CFLAGS += -DXPRINTF
 
-ifneq ($(wildcard ../../../SharkSSL/.*),)
-USE_SHARKSSL=1
-endif
-
-
-ifndef PLAT
-PLAT=Posix
-ifdef USE_SHARKSSL
-CFLAGS+= -DSHARKSSL_USE_SHA1
-CFLAGS+=$(IFT)../../../SharkSSL/inc/arch/Posix $(IFT)../../../SharkSSL/src/arch/Posix
-else
-CFLAGS+=$(IFT)../../../SMQ/src/arch/Posix
-endif
-EXTRALIBS += -lrt
-endif
-
-ifdef USE_SHARKSSL
-CFLAGS += $(IFT)../../../SharkSSL/inc $(IFT)../../../SharkSSL/examples
-else
-CFLAGS += $(IFT)../../../SMQ/src $(IFT)../../../SMQ/examples
-endif
-CFLAGS += $(IFT)../../src $(IFT)../../../JSON/inc
-
-
-ifndef ODIR
-ODIR = obj
-endif
-
+# Select HTTP explicitly with USE_SHARKSSL=0 when both ports are installed.
+USE_SHARKSSL ?= $(if $(wildcard ../../../SharkSSL/src/SharkSSL.c),1,0)
+SMQ_ROOT ?= ../../../SMQ/C
+PLAT ?= Posix
+# All callers must see the same MSLib.h as the local MSLib.c.
+CFLAGS += $(IFT)../../src
 VPATH=../../../JSON/src:../../src:../src
-ifdef USE_SHARKSSL
+ifneq ($(filter-out 0,$(USE_SHARKSSL)),)
+MODE = https
+CFLAGS += -DSHARKSSL_USE_SHA1=1 -fno-strict-aliasing
+CFLAGS += $(IFT)../../../SharkSSL/inc/arch/$(PLAT) $(IFT)../../../SharkSSL/src/arch/$(PLAT)
+CFLAGS += $(IFT)../../../JSON/inc $(IFT)../../../SharkSSL/inc $(IFT)../../../SharkSSL/examples
 VPATH+=../../../SharkSSL/src
-else
-VPATH+=../../../SMQ/src
+ifeq ($(PLAT),Posix)
+CFLAGS += -pthread
+EXTRALIBS += -pthread
 endif
+else
+MODE = http
+CFLAGS += -DB_LITTLE_ENDIAN $(IFT)$(SMQ_ROOT)/src/arch/$(PLAT)
+CFLAGS += $(IFT)$(SMQ_ROOT)/src $(IFT)$(SMQ_ROOT)/examples $(IFT)../../../JSON/inc
+VPATH+=$(SMQ_ROOT)/src
+endif
+
+ODIR ?= obj/$(MODE)$(if $(IOT),-iot)
 
 # Implicit rules for making .o files from .c files
-$(ODIR)/%$(O) : %.c
+$(ODIR)/%$(O) : %.c | $(ODIR)
 	$(CC) $(CFLAGS) $(OFT)$@ $<
 
-SOURCE = AllocatorIntf.c \
+JSON_SOURCE = AllocatorIntf.c \
 	BaAtoi.c \
 	BufPrint.c \
 	JEncoder.c \
 	JParser.c \
-	JVal.c \
+	JVal.c
+
+SOURCE = $(JSON_SOURCE) \
 	selib.c \
 	MSLib.c \
 	index.c \
 	JsonStaticAlloc.c \
 	MinnowRefPlatMain.c
 
-ifdef USE_SHARKSSL
+# The application can also define USE_SMQ in MinnowRefPlatMain.c.
+ifeq ($(MODE),https)
+# Build JSON with its own TargConfig.h and matching BufPrint.h.
+$(JSON_SOURCE:%.c=$(ODIR)/%$(O)): CFLAGS := $(IFT)../../../JSON/inc $(CFLAGS)
 SOURCE += SharkSSL.c SharkMQ.c
 else
 SOURCE += SMQClient.c
@@ -91,17 +86,21 @@ endif
 
 OBJ := $(SOURCE:%.c=$(ODIR)/%$(O))
 
-.PHONY: packwwwifchanged packwww clean help
+.PHONY: minnow packwwwifchanged packwww clean help
 
 help:
 	@echo "make minnow  -> Build the Minnow Server reference example"
+	@echo "make minnow USE_SHARKSSL=0 -> HTTP and WebSockets using the SMQ socket port"
+	@echo "make minnow USE_SHARKSSL=1 -> HTTPS and secure WebSockets using SharkSSL"
 	@echo "make packwww -> Pack the www directory and replace ../src/index.c"
 	@echo "make clean   -> Remove object files and executable"
 	@echo "Build with debug information: make minnow build=debug"
 
 
-minnow: $(ODIR) $(OBJ)
-	$(CC) $(LNKOFT)$@ $(OBJ)
+minnow: $(OBJ)
+	$(CC) $(LNKOFT)$@ $(OBJ) $(EXTRALIBS)
+
+-include $(OBJ:$(O)=.d)
 
 packwwwifchanged: ../src/index.c
 
@@ -121,7 +120,7 @@ packwww: $(ODIR)
 	mv obj/index.c ../src/
 
 $(ODIR):
-	mkdir $(ODIR)
+	mkdir -p $(ODIR)
 
 clean:
 	rm -rf minnow obj

@@ -50,6 +50,7 @@
 */
 #include <MSLib.h>
 #ifdef MS_SEC
+#include <SharkSslCrypto.h>
 #include "certificates/device_RSA_2048.h"
 #endif
 
@@ -305,6 +306,39 @@ saveFirmware(U8* data, int len, BaBool open, BaBool eof)
 
 #ifndef NO_MAIN
 
+#ifdef MS_SEC
+#if !SHARKSSL_PSA_CONSUMER
+#ifdef _WIN32
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
+#else
+#include <unistd.h>
+#endif
+#endif
+
+/* Initialize the host RNG before opening the server socket. Return zero
+   on success. Boards with their own main must seed before mainTask. */
+static int
+initRng(void)
+{
+#if SHARKSSL_PSA_CONSUMER
+   return sharkssl_entropy();
+#else
+   U8 seed[48];
+#ifdef _WIN32
+   int status = BCryptGenRandom(NULL, seed, sizeof(seed),
+                              BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+#else
+   int status = getentropy(seed, sizeof(seed));
+#endif
+   if(!status)
+      status = sharkssl_entropyEx(seed, sizeof(seed));
+   sharkssl_clear(seed, sizeof(seed));
+   return status;
+#endif
+}
+#endif
+
 #ifndef _WIN32
 #include <signal.h>
 static void
@@ -331,6 +365,13 @@ main()
 #else
    /* Assuming POSIX (Linux). Prevent signals from terminating program */
     ignoreSignal(SIGPIPE);
+#endif
+#ifdef MS_SEC
+   if(initRng())
+   {
+      xprintf(("Cannot initialize the SharkSSL RNG.\n"));
+      return 1;
+   }
 #endif
    mainTask(0);
    xprintf(("Exiting...\n"));
@@ -541,7 +582,7 @@ static void
 beginMessage(SendData* sd, const char* messagename)
 {
    JEncoder_beginArray(&sd->encoder);
-   JEncoder_setString(&sd->encoder, messagename);
+   JEncoder_set(&sd->encoder, "s", messagename);
 }
 
 /* All messages end with: ...] */
@@ -653,7 +694,7 @@ sendDeviceName(ConnData* cd)
    SendData_constructor(&sd, cd);
    beginMessage(&sd, "devname");
    JEncoder_beginArray(&sd.encoder);
-   JEncoder_setString(&sd.encoder,getDevName());
+   JEncoder_set(&sd.encoder, "s", getDevName());
    JEncoder_endArray(&sd.encoder);
    return endMessage(&sd);
 }
@@ -903,7 +944,7 @@ RecData_sendNonce(RecData* o, ConnData* cd)
 {
    SendData sd;
 #ifdef MS_SEC
-   sharkssl_rng(o->nonce, sizeof(o->nonce));
+   if(sharkssl_rng(o->nonce, sizeof(o->nonce))) return -1;
 #else
    {
       int i;
@@ -1150,7 +1191,7 @@ RecData_runServer(RecData* rd, ConnData* cd, WssProtocolHandshake* wph)
       /* We send the nonce to the browser so the user can
        * safely authenticate.
        */
-      RecData_sendNonce(rd, cd);
+      if(RecData_sendNonce(rd, cd)) return;
       while((rc=MS_read(ms,&msg,50)) >= 0)
       {
          if(rc) /* incomming data from browser */
@@ -1440,9 +1481,6 @@ mainTask(SeCtx* ctx)
 
    /* At least one server certificate is required */
    SharkSsl_addCertificate(&sharkSslServer, sharkSSL_RTL_device);
-
-   /* It is very important to seed the SharkSSL RNG generator */
-   sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)&sharkSslServer);
 #endif
 
    for(;;)
@@ -1458,8 +1496,6 @@ mainTask(SeCtx* ctx)
             {
                SharkSslCon* scon = SharkSsl_createCon(&sharkSslServer);
                if(!scon) return; /* Must do system reboot */
-               /* Keep seeding (make it more secure) */
-               sharkssl_entropy(baGetUnixTime() ^ (U32)scon);
                MS_setSharkCon(&ms, scon, sockPtr);
                RecData_runServer(&rd, &cd, &wph);
                SharkSsl_terminateCon(&sharkSslServer, scon);

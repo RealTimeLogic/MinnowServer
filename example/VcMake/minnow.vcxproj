@@ -17,8 +17,8 @@
     <ClCompile Include="..\..\..\JSON\src\JEncoder.c" />
     <ClCompile Include="..\..\..\JSON\src\JParser.c" />
     <ClCompile Include="..\..\..\JSON\src\JVal.c" />
-    <ClCompile Include="..\..\..\SMQ\src\selib.c" />
-    <ClCompile Include="..\..\..\SMQ\src\SMQClient.c" />
+    <ClCompile Include="..\..\..\SMQ\C\src\selib.c" />
+    <ClCompile Include="..\..\..\SMQ\C\src\SMQClient.c" />
     <ClCompile Include="..\..\src\MSLib.c" />
     <ClCompile Include="..\src\index.c" />
     <ClCompile Include="..\src\JsonStaticAlloc.c" />
@@ -29,6 +29,9 @@
     <RootNamespace>minnow-ref-ex</RootNamespace>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <CharacterSet>MultiByte</CharacterSet>
@@ -49,9 +52,8 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <Optimization>Disabled</Optimization>
-      <AdditionalIncludeDirectories>..\..\..\JSON\inc;..\..\..\SMQ\src;..\..\..\SMQ\src\arch\Windows;..\..\..\SMQ\examples;..\src;..\..\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\JSON\inc;..\..\..\SMQ\C\src;..\..\..\SMQ\C\src\arch\Windows;..\..\..\SMQ\C\examples;..\src;..\..\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>B_LITTLE_ENDIAN;XPRINTF=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <MinimalRebuild>true</MinimalRebuild>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <WarningLevel>Level3</WarningLevel>
@@ -69,7 +71,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
-      <AdditionalIncludeDirectories>..\..\..\JSON\inc;..\..\..\SMQ\src;..\..\..\SMQ\src\arch\Windows;..\..\..\SMQ\examples;..\src;..\..\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\JSON\inc;..\..\..\SMQ\C\src;..\..\..\SMQ\C\src\arch\Windows;..\..\..\SMQ\C\examples;..\src;..\..\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>B_LITTLE_ENDIAN;NDEBUG;XPRINTF=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <FavorSizeOrSpeed>Size</FavorSizeOrSpeed>
       <WholeProgramOptimization>true</WholeProgramOptimization>
