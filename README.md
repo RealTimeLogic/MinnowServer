@@ -1,195 +1,114 @@
 # Minnow Server
 
-[Minnow Server](https://realtimelogic.com/products/sharkssl/minnow-server/), a super small and fast embedded HTTP(S) WebSocket server, lets small microcontrollers with no external memory act as real-time web servers.
+[Minnow Server](https://realtimelogic.com/products/sharkssl/minnow-server/) is a small web and WebSocket server written in C for microcontrollers with limited RAM and flash. Try it on your computer first. Click an LED in the browser and watch the C program switch it on. Press a key in the terminal and watch the browser respond.
 
-The Minnow Server includes porting layers for the following platforms:
+**Without SharkSSL, the page and the WebSocket messages travel unencrypted.** Build the same example with [SharkSSL](https://github.com/RealTimeLogic/SharkSSL) to protect both connections with Transport Layer Security (TLS).
 
-* FreeRTOS-TCP https://www.freertos.org/FreeRTOS-Plus/FreeRTOS_Plus_TCP/
-* Harmony - Microchip Harmony TCP/IP
-* MDK - Keil MDK
-* MQX - MQX and RTCS from Freescale
-* NetX - Azure RTOS
-* BSD Sockets - POSIX including Linux, Mac, VxWorks, QNX, and Zephyr
-* INTEGRITY - Green Hills Software
-* Windows - Standard Windows and Win CE
-* lwIP - lwIP Netconn API for RTOS-enabled systems
+| Choose a build | Page | WebSocket | Repositories to put alongside `MinnowServer` |
+| --- | --- | --- | --- |
+| [Plain HTTP demo](#run-the-local-demo) | `http://` | `ws://` | `JSON` and `SMQ` |
+| [With SharkSSL](#build-with-sharkssl) | `https://` | `wss://` | `JSON` and `SharkSSL` |
 
-**Bare metal (no RTOS) event-based porting layers:**
+A WebSocket keeps the connection open so either side can send a message whenever something changes. The browser downloads the controls once, then JavaScript updates them in place. We call this a single-page application (SPA).
 
-* lwIP-raw lwIP raw TCP API port: http://lwip.wikia.com/wiki/Raw/TCP
+Minnow can send the [bundled page](example/src/index.c) straight from flash. The page alone, including its scripts, styles and images, takes about 41 KiB compressed. The browser expands it to about 106 KiB.
 
-#### Note:
+## Build on Linux
 
-The above-mentioned porting layers are not included with the Minnow Server. Carefully read the instructions below to find out how to download the porting layers. Using ESP8266 or ESP32? Check out the [ESP8266 build files](doc/arch/README.md) and the [SharkSSL ESP32 IDE](https://realtimelogic.com/downloads/sharkssl/ESP32/).
+Install Git, GCC and GNU Make. Start in an empty directory. If you already have one of the repositories, use its parent directory and skip that clone command.
 
-## Minnow Server: One Of Three WebSocket Servers
-
-The Minnow Server is one of three WebSocket server implementations provided by Real Time Logic.
-
-* The Minnow Server is designed for resource-constrained devices such as a Cortex-M0 and ESP8266. A Minnow Server application must be designed as a SPA and preferably use the [SPA amalgamator service](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#deploy) for converting the SPA assets into a C array. The [SharkSSL ESP8266 IDE](https://realtimelogic.com/downloads/sharkssl/ESP8266/) and the [SharkSSL ESP32 IDE](https://realtimelogic.com/downloads/sharkssl/ESP32/) include a ready to compile and run Minnow Server example.
-* The [Barracuda Web Server](https://realtimelogic.com/products/barracuda-web-server/)'s [WebSocket Server](https://realtimelogic.com/ba/doc/en/C/reference/html/group__WebSockets.html) enables hybrid server-side/client-side web applications to communicate using both AJAX, REST, HTTP(S) and (secure) WebSockets. Consider using this WebSocket server if you plan on using HTTP(S) services in addition to WS(S) services and/or require a dual WSS/WS server. See the [Barracuda Web Server's WebSocket example](https://github.com/RealTimeLogic/BAS/tree/main/examples/C-WebSockets) for details.
-* The [Barracuda App Server's WebSocket Server](https://realtimelogic.com/ba/doc/?url=SockLib.html#WebSockets) provides the easiest-to-use solution, in which server-side business logic can be designed in the easy to learn [Lua scripting language](https://realtimelogic.com/products/lua-server-pages/). With the Barracuda App Server, much of the device's high-level logic can be implemented in Lua. Just as Lua is popular with rapid game development, now embedded systems can benefit from the same. The [SharkSSL ESP32 IDE](https://realtimelogic.com/downloads/sharkssl/ESP32/) includes a ready to compile and run Barracuda App Server project called the [LSP Application Manager](https://realtimelogic.com/ba/doc/?url=examples/lspappmgr/readme.html), which can be used as the foundation for your development. See the online tutorial for an [interactive WebSocket example](https://tutorial.realtimelogic.com/WebSockets.lsp).
-
-
-# Minnow Server SPA Reference Example
-
-This repository includes the Minnow Server and the Minnow Server Single Page Application (SPA) Reference Example. The Minnow Server is also included in the [SharkSSL Repository](https://github.com/RealTimeLogic/SharkSSL) and will use a secure (HTTPS) connection when used with SharkSSL, but note that the SharkSSL repository does not include the SPA Reference Example.  Check out the SharkSSL IDE if you want to quickly test the Minnow Server Reference Example in secure mode (HTTPS). See the tutorial [Beginner's Guide To Secure IoT Communication and X.509 Certificate Managment](https://realtimelogic.com/articles/Noobs-friendly-Embedded-IDE-Designed-for-Learning-Secure-IoT) for details.
-
-The Minnow Server Reference Example is a fully functional example that follows the design guidelines outlined in the tutorial [Creating Single-Page Apps with the Minnow Server](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server). Figure 1 shows the HTML5 LED web page provided by this example. The example is designed such that one can use it as a base for developing a professional web-based device management application.
-
-![Minnow Server Example](https://realtimelogic.com/blogmedia/MinnowServer-SPA/figure13.png "Minnow Server Example")
-
-
-**Figure 1: The Single Page HTML5 Based Web Application**
-
-The example provides a direct WebSocket server API designed for local Intranet use and an optional IoT connection that enables the WebSocket server running on a private network and protected by a firewall to also be accessible from the Internet. The following figure shows how local and external users can access the same device.
-
-![Local or External Access](https://raw.githubusercontent.com/RealTimeLogic/MinnowServer/master/doc/img/local-and-remote-conn.jpg "Local or External Access")
-
-**Figure 2: Access reference example locally or via the Internet**
-
-The optional IoT solution enables a device installed on a private network to be accessed from the Internet without having to do any network configurations. The example includes the source code for the online IoT server setup. The online server can easily be installed on any cloud solution, including low-cost Virtual Private Servers. An exciting feature of the IoT version is that it allows the external user to use a secure TLS connection when the Minnow Server is not TLS enabled.
-
-**See the tutorial [IoT Enabled Embedded Web Server](https://realtimelogic.com/articles/Device-Management-via-IoT-or-Embedded-Web-Server) for details.**
-
-
-## Compiling the Reference Example
-
-The Minnow Server and the reference example can be compiled for any microcontroller. The Minnow Server includes many RTOS and TCP/IP stacks porting layers. However, a few code sections in the example code are designed to run on a non-RTOS environment and must be modified if you plan on compiling the example "as is" for a microcontroller. The purpose with the reference example is educational, and compiling and running the code on a host computer is the first step. You may compile the code on Windows using the included Visual C++ project file or on Linux/Mac using the included makefile.
-
-In addition to the host build environments, we provide a ready-to-use build environment for [FreeRTOS/lwIP ESP8266](doc/arch/). The following video shows how to compile and upload the code to the ESP8266. The video also shows how to IoT enable the Minnow Server example. See the embedded.com article [How to install a secure embedded Web server on ESP8266](https://www.embedded.com/design/prototyping-and-development/4461577/How-to-install-a-secure-embedded-web-server-on-a--3-WiFi-device) for detailed instructions.
-
-[![ESP8266 Tutorial](https://img.youtube.com/vi/mAY2CpjYRLU/0.jpg)](https://youtu.be/mAY2CpjYRLU)
-
-### No C code option:
-> For those interested in exploring a simpler option, we also offer an alternative tutorial that demonstrates [how to run the SPA reference example using the Barracuda App Server on an ESP32](https://realtimelogic.com/articles/Your-First-Embedded-Single-Page-Application).
-
-### Prerequisites
-
-The example serves a web page and communicates with the browser over a WebSocket. For HTTP, the [SMQ repository](https://github.com/RealTimeLogic/SMQ) supplies the socket code in `C/src`. For HTTPS, SharkSSL supplies the socket code and TLS. Both builds run without an SMQ broker by default.
-
-Both builds use `baGetUnixTime()` for the HTTP header timeout. Windows and POSIX provide it automatically. If your embedded port does not supply a clock, implement `U32 baGetUnixTime(void)` using a clock that advances in seconds. Use UTC Unix time when checking certificate dates.
-
-Choose one of the Linux builds below. Clone the repositories into the same parent directory. The commands use GNU Make's `-o ../src/index.c` option to serve the bundled page. Without this option, the Makefile uploads the web assets to the HTML amalgamator when it detects changes in `www`. See the [Minnow Server SPA tutorial](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server) for details.
-
-#### Non-secure mode (HTTP)
 ```sh
+# Both builds use the same example and the JSON library for messages.
 git clone https://github.com/RealTimeLogic/MinnowServer.git
 git clone https://github.com/RealTimeLogic/JSON.git
+```
+
+Pick a build below and run its commands in the same parent directory. Both examples use `SELIB_BIND_LOOPBACK=1` so only clients on this computer can connect. If you built the example before, run `make -C MinnowServer/example/make clean` first so the compiler uses the new setting.
+
+Use `AUTO_PACKWWW=0` to build with the bundled page in `example/src/index.c`. Otherwise, a newer file in `www/` can trigger an upload to the online packaging service.
+
+### Run the local demo
+
+```sh
+# We use SMQ's socket code. The browser connects directly to Minnow.
 git clone https://github.com/RealTimeLogic/SMQ.git
-cd MinnowServer/example/make
-# Select plain HTTP even if SharkSSL is installed alongside SMQ.
-make -o ../src/index.c minnow USE_SHARKSSL=0
-./minnow
+make -C MinnowServer/example/make minnow AUTO_PACKWWW=0 USE_SHARKSSL=0 XCFLAGS=-DSELIB_BIND_LOOPBACK=1
+./MinnowServer/example/make/minnow
 ```
 
-Open `http://localhost/` in your browser. If the console reports another port, include it in the URL, for example `http://localhost:8080/`.
+Open [http://localhost/](http://localhost/) if the terminal shows port 80. For any other port, include the number in the address, for example `http://localhost:8080/`. [Try the controls](#try-the-controls) once the page loads.
 
-#### Secure mode (HTTPS)
+### Build with SharkSSL
 
-The Makefile selects HTTPS automatically when it finds the SharkSSL source. The example certificate uses the host name `device`.
+SharkSSL includes the Minnow library. This repository supplies the browser interface and the C program that runs it. [Get MinnowServer and JSON](#build-on-linux), then put SharkSSL alongside them. Run the commands below from their parent directory. Minnow's Makefile reads the files directly from all three repositories.
+
+If you already build your own firmware, see [how to add the example to a SharkSSL project](doc/HTTPS.md#use-an-existing-sharkssl-project).
 
 ```sh
-git clone https://github.com/RealTimeLogic/MinnowServer.git
-git clone https://github.com/RealTimeLogic/JSON.git
+# Skip the clone if SharkSSL is already alongside MinnowServer and JSON.
 git clone https://github.com/RealTimeLogic/SharkSSL.git
-cd MinnowServer/example/make
-# Require SharkSSL for HTTPS and secure WebSockets.
-make -o ../src/index.c minnow USE_SHARKSSL=1
-./minnow
+make -C MinnowServer/example/make minnow AUTO_PACKWWW=0 USE_SHARKSSL=1 XCFLAGS=-DSELIB_BIND_LOOPBACK=1
+./MinnowServer/example/make/minnow
 ```
 
+The [Makefile](example/make/Makefile) selects SharkSSL's TLS socket library automatically if it finds `SharkSSL/src/SharkSSL.c`. With `USE_SHARKSSL=1`, a fresh build fails if SharkSSL is missing. Use `0` to select plain HTTP even if you have both libraries. Stop the example before you switch builds.
 
+The bundled certificate names the server `device`. [Test HTTPS with curl](doc/HTTPS.md#test-the-bundled-page-with-curl) without any changes to your computer's trust settings. For browser access, [use a certificate your browser trusts](doc/HTTPS.md#use-your-own-certificate-in-a-browser).
 
-### Compile and run for developer mode
-Compile the code and start the server. The server will attempt to use the default HTTP port or an alternative port if it cannot open the default port. Run the following command on Linux to open the default port 80: sudo ./minnow
+For a local test with the name `device`, add `127.0.0.1 device` to your hosts file. Open `https://device/` for port 443 or `https://device:9443/` if the server prints 9443.
 
-Open your [hosts file](https://en.wikipedia.org/wiki/Hosts_(file)) and add the following entry:
+**The hosts file tells the browser where to connect. It does not make the certificate trusted.** Stop if you see a certificate warning. Anyone can download the demo private key, so never use it in a product.
 
-127.0.0.1 device
+## Build on Windows
 
-Drag and drop the main HTML file www/index.html into your browser window. The JavaScript code that is part of the SPA will connect to ws://device. Note that the code assumes the server listens on the default port 80. Make sure the server listens on the default port or edit the JavaScript code and add the port number to the URL.
+The [Visual Studio solution](example/VcMake/minnow.sln) builds the HTTP example. Put `JSON` and `SMQ` alongside `MinnowServer`. For the SharkSSL build on Windows, use the [Linux instructions](#build-on-linux) in Windows Subsystem for Linux (WSL).
 
-Log in by using the username 'root' and password 'password'.
+1. Install the Visual Studio desktop development tools for C++.
+2. Open the solution and select **Release | Win32**.
+3. In the project properties, add `SELIB_BIND_LOOPBACK=1` under **C/C++ > Preprocessor > Preprocessor Definitions**.
+4. Run the project and open `http://localhost/`. If the terminal reports a port other than 80, include it in the address.
 
-### Compile and run for release mode
-Follow the [Minnow Server design guide](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#deploy) for how to amalgamate and compress all web resources in the 'www' directory. Make sure to select Gzip compression, so the online service creates the required index.c file. Replace `example/src/index.c` with the generated file.
+## Try the controls
 
-Compile and run the server. You may now load the web interface directly from the server by navigating to http://device.
+Use the demo account `root` with the password `password` on a fresh run. Keep real passwords out of the demo. Changing a password sends both the current and new values over the connection.
 
-### Running on a host operating system in a command window
-When running the server in a command window, the four LEDs can also be controlled from the command line using the keyboard keys 'b' to 'e'. A lowercase letter turns the LED off, and an uppercase letter turns the LED on.
+1. Open **LEDs** and switch LED 1 on. The terminal should print `Set LED 1 on`.
+2. In the terminal, press `b`. The browser should show LED 1 as off. The keys `B` through `E` switch the four LEDs on, and lowercase letters switch them off.
+3. Open **Realtime Data** and use the up and down arrow keys in the terminal to change the simulated temperature.
 
-The temperature can be controlled from the command line by pressing the up or down arrow keys.
+![The LED controls and the server console](https://realtimelogic.com/blogmedia/MinnowServer-SPA/figure13.png)
 
-## How to IoT enable the reference example
-The Minnow Server reference example can also be accessed from outside the Intranet when the reference example is IoT enabled and an [SMQ broker](https://makoserver.net/smq-broker/) is deployed on the Internet. You do not need to set up an online server if you simply want to test the IoT connectivity. In the following example, we will show how to IoT enable the reference example and have the reference example connect to an SMQ broker running on another computer on your Intranet. The SMQ broker needs another IP address than the one used for the Minnow Server. You can use another computer on your Intranet or run the SMQ broker in a virtual machine (VM).
+[Follow the companion article](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#refex) to see how the controls work. For the exact messages exchanged by the C and JavaScript code, see the [protocol reference](doc/README.md).
 
-Online IoT bridge Demo: [https://minnow.realtimelogic.com/IoT-Bridge-Demo.html](https://minnow.realtimelogic.com/IoT-Bridge-Demo.html)
+## Change the web interface
 
-Copy the "IoT" directory to the computer (or VM) where the SMQ broker will run. [Download the Mako Server](https://makoserver.net/download/overview/) and unpack the server on the same computer. You need the mako executable and mako.zip. Copy those two files to the IoT directory. You should have mako (Win: mako.exe), mako.zip, and the directory www in the IoT directory. The 'www' directory contains the server-side app that sets up the SMQ broker. You also need a copy of the Minnow Server application in the IoT/www directory. Copy everything from 'www' (the Minnow Server application) to IoT/www and rename IoT/www/index.html to IoT/www/device.htmls.
+You can change the page while the C program runs. When you open a file from disk, the browser needs to know where to find Minnow.
 
-Open device.htmls (The SPA index.html copy) in an editor and add the following line, just below the list of included JavaScript files:
+1. In [connection.js](www/js/connection.js), change `devurl` from `ws://device` to the WebSocket address of your server. Examples include `ws://localhost:8080/` and `wss://device:9443/`.
+2. Open [www/index.html](www/index.html) from disk.
+3. Edit the files in [www/](www/) and refresh the tab to see your changes.
 
-<script src="/rtl/smq.js"></script>
+When Minnow serves the page, the script uses the page's host and port and selects `ws://` for HTTP or `wss://` for HTTPS. You can use the same page for both builds.
 
-Start the Mako Server as follows:
+Ready to put the page in firmware? [Package the page and rebuild Minnow](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#deploy). The online tool receives a copy of your web files.
 
-mako -l::www (on Linux: ./mako -l::www)
+## Adapt the example
 
-The Mako Server prints the port numbers used in the console. We recommend making sure the Mako Server uses the default HTTP port 80. If not, you will have to change the URL in the Minnow Server reference example by opening `example/src/MinnowRefPlatMain.c` and by changing the SMQ_URL. Change the URL to the following: portno is the port number the Mako Server is listening on.
+- [MinnowRefPlatMain.c](example/src/MinnowRefPlatMain.c) runs the server and handles the controls. Start at `manageSetLED` to follow a click. [interactions.js](www/js/interactions.js) handles the browser side. [LED.js](www/js/LED.js) creates the switches.
+- [JsonStaticAlloc.c](example/src/JsonStaticAlloc.c) shows how to parse messages using fixed buffers.
+- [MSLib.h](src/MSLib.h) declares the [server API](https://realtimelogic.com/ba/doc/en/C/shark/group__MSLib.html). If you copy [MSLib.c](src/MSLib.c), keep [WsHandshake.ch](WsHandshake.ch) one directory above it.
+- If the browser cannot reach the device directly, [try the optional IoT bridge](IoT/README.md). It forwards messages between the browser and device.
 
-#define SMQ_URL SMQ_PROTOCOL SMQ_DOMAIN " **:portno**/minnow-smq.lsp?device="
+### Move to a board
 
-Open your [hosts file](https://en.wikipedia.org/wiki/Hosts_(file)) and add the following entry:
+A socket port adapts Minnow's network calls to your operating system and network stack. Choose one from [SMQ](https://github.com/RealTimeLogic/SMQ/tree/master/C/src/arch) or [SharkSSL](https://github.com/RealTimeLogic/SharkSSL/tree/main/src/arch). The ports include FreeRTOS+TCP, Harmony, INTEGRITY, lwIP, MDK, MQX, NetX, POSIX, Windows and Zephyr. The lwIP raw port uses events and can run without an operating system.
 
-IP-ADDR MakoServer
+Replace the host simulator with your board's functions. The [ESP8266 notes](doc/arch/README.md) show how LED numbers map to pins.
 
-Where IP-ADDR is the IP address of the computer or VM running the Mako Server.
+Minnow uses `U32 baGetUnixTime(void)` to time out HTTP header reads. If your port lacks this function, implement it with a clock that advances in seconds. Certificate date checks need the current UTC time in Unix seconds. For TLS, follow [SharkSSL's board setup](https://github.com/RealTimeLogic/SharkSSL/tree/main/skills/port-sharkssl-examples), including the device's source of randomness.
 
-Alternatively, open `example/src/MinnowRefPlatMain.c` and search for SMQ_DOMAIN. Change the domain "MakoServer" to the computer's IP address running the Mako Server.
+### Other ways to build a device interface
 
-Open `example/src/MinnowRefPlatMain.c` and add the following at the top of the file, just below the initial comment:
+Do other clients need HTTP endpoints too? See the [Barracuda Embedded Web Server WebSocket example](https://github.com/RealTimeLogic/BAS/tree/main/examples/C-WebSockets). To write server logic in Lua, try [this interface on ESP32 with Barracuda App Server](https://realtimelogic.com/articles/Your-First-Embedded-Single-Page-Application).
 
-#define USE_SMQ
-
-Compile and run the reference example.
-
-Use a browser and navigate to http://MakoServer. The main page shows a list of connected devices. You should see the one device and you may click the link to manage the device via the SMQ broker.
-
-### Installing the SMQ Broker on an Online VPS or Cloud Server
-
-Follow the [Setting up an Online SMQ IoT Broker](https://makoserver.net/articles/Setting-up-a-Low-Cost-SMQ-IoT-Broker) tutorial. Replace the server side app in this tutorial with the content of IoT/www.
-
-# Files
-
-## Minnow Server
-* [src/MSLib.c](src/MSLib.c) implements the HTTP and WebSocket server.
-* [src/MSLib.h](src/MSLib.h) declares the server API.
-* [WsHandshake.ch](WsHandshake.ch) contains the WebSocket handshake helpers. Keep it one directory above `MSLib.c` when copying the library.
-
-## Example C code
-* [example/src/MinnowRefPlatMain.c](example/src/MinnowRefPlatMain.c) runs the reference example.
-* [example/src/JsonStaticAlloc.c](example/src/JsonStaticAlloc.c) shows how to use JSON with static allocators.
-* [example/src/index.c](example/src/index.c) contains the compressed web page.
-
-## Single Page Application (SPA)
-* www/index.html - the SPA framework.
-* www/css -- All CSS3 files.
-* www/js/connection.js - manages the WebSocket or SMQ connection and provides a high-level API for JSON message handling (sets global object 'ws'). The implementation is generic and can be reused for other projects.
-* www/js/interactions.js - The SPA interaction contains JavaScript UI management and uses connection.js for server interaction.
-* www/js/LED.js - code for dynamically creating LED HTML UI (sets global object 'led')
-* www/plugins/ - third-party resources used by the SPA
-
-### IoT Server Side Code (Mako Server App)
-* IoT/www/.preload - The application's startup script sets up the SMQ broker and server app.
-* IoT/www/smq.lsp - converts HTTP(S) connections to SMQ connections. The URL domain/smq.lsp is used by both device code and JavaScript code for setting up a persistent SMQ connection.
-* index.lsp - Looks up device by ID and forwards the request to device.htmls if device is found. The file device.htmls is a copy of the SPA main index.html file.
-
-# Embedded Web Server Considerations
-
-Consider reading the following tutorials as they may save you from serious problems down the road:
-
-* [How Anyone Can Hack Your Embedded Web Server](https://realtimelogic.com/articles/How-Anyone-Can-Hack-Your-Embedded-Web-Server)
-* [Certificate Management for Embedded Web Servers](https://realtimelogic.com/articles/Certificate-Management-for-Embedded-Systems)
-* [When Not to Embed a Web Server in a Device](https://realtimelogic.com/articles/When-Not-to-Embed-a-Web-Server-in-a-Device)
+See the [license options](LICENSE) and [certificate management guide](https://realtimelogic.com/articles/Certificate-Management-for-Embedded-Systems) before shipping a product.

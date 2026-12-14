@@ -143,32 +143,26 @@ struct MST;
 #error MS_HTTP_TIMEOUT_MS must be between 1 and 2147483647
 #endif
 
-/** A page fetch callback function used by function MS_ebServer is
-    typically installed when the web application is stored on the
-    device.
+/** A callback for MS_webServer to fetch pages from the device.
     \sa ZipFileSystem
  */
 typedef int (*MSFetchPage)(void* hndl, struct MST* mst,U8* path);
 
-/** The WssProtocolHandshake structure keeps state information for the
-    web server function MS_ebServer. An instance of this structure
-    must be initialized as follows:
+/** MS_webServer uses this structure to track the handshake. Initialize all
+    fields to zero.
     \code
     WssProtocolHandshake wph={0};
     \endcode
  */
 typedef struct {
-   /** In param: Enable HTTP basic authentication by setting
-       'b64Credent' to a B64 encoded string of 'username:password'
+   /** To enable HTTP Basic authentication, set b64Credent to the Base64
+       encoding of 'username:password'.
 
-       All browsers support HTTP authentication using standard
-       requests, but few browsers support HTTP authentication on
-       WebSocket connection upgrades. You may therefore consider
-       creating your own authentication on top of a newly established
-       WebSocket connection. You can create your server side logic
-       such that no commands are accepted until the client
-       authenticates. Another option is to require that clients
-       authenticate by using SSL certificates.
+       Browsers support HTTP authentication on ordinary requests, but few
+       support it on a WebSocket upgrade. You can authenticate the client
+       over the new WebSocket connection and reject commands until
+       authentication succeeds. Another option is to require a TLS client
+       certificate.
 
        \sa #MS_ERR_AUTHENTICATION
    */
@@ -294,16 +288,16 @@ U8* MST_getSendBufPtr(MST* o);
 U16 MST_getSendBufSize(MST* o);
 
 /** Read data to a secure layer or non secure (standard socket) layer.
-    \param o MST *; required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
-    \param buf U8 **; required output pointer to borrowed received bytes, valid until the next operation reuses the receive/TLS buffer.
-    \param timeout U32; wait in milliseconds, or INFINITE_TMO.
+    \param o Required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
+    \param buf Required output pointer to borrowed received bytes, valid until the next operation reuses the receive/TLS buffer.
+    \param timeout Wait in milliseconds, or INFINITE_TMO.
 */ 
 int MST_read(MST* o,U8 **buf,U32 timeout);
 
 /** Write data to a secure layer or non secure (standard socket) layer.
-    \param o MST *; required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
-    \param buf U8 *; input bytes borrowed for this call, or NULL for data already in the send buffer.
-    \param len int; nonnegative byte count. NULL input must fit MST_getSendBufSize; secure copy-mode input is limited to 65535 bytes.
+    \param o Required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
+    \param buf Input bytes borrowed for this call, or NULL for data already in the send buffer.
+    \param len Nonnegative byte count. NULL input must fit MST_getSendBufSize; secure copy-mode input is limited to 65535 bytes.
 */ 
 int MST_write(MST* o,U8* buf, int len);
 
@@ -392,10 +386,8 @@ U8* msRespCT(U8* dest, int* dlen, int contentLen, const U8* extHeader);
  */
 #define MS_constructor(o) memset(o,0,sizeof(MS))
 
-/** Set the SharkSSL object and the socket connection after socket
- * select accepts and creates a new server socket. The Minnow server
- * instance will operate in secure (SSL) mode when this function is
- * called.
+/** After you accept a client, attach its socket and SharkSSL connection to
+    the Minnow Server instance to use TLS.
  * \param o the Minnow Server (#MS) instance
  * \param sharkCon the object returned by SharkSsl_createCon
  * \param socket the #SOCKET instance created after accepting a new client
@@ -416,10 +408,8 @@ U8* msRespCT(U8* dest, int* dlen, int contentLen, const U8* extHeader);
       (o)->mst.isSecure=FALSE
 #else
 
-/** Set the socket connection after socket
- * select accepts and creates a new server socket. The Minnow server
- * instance will operate in non secure mode when this function is
- * called.
+/** After you accept a client, attach its socket to the Minnow Server
+    instance for a connection without TLS.
  * \param o the Minnow Server (#MS) instance
  * \param socket the #SOCKET instance created after accepting a new client
  * \param rec a buffer the Minnow Server instance can use when receiving data
@@ -449,17 +439,9 @@ U8* msRespCT(U8* dest, int* dlen, int contentLen, const U8* extHeader);
 */
 U8* MS_respCT(MS* o, int* dlen, int contentLen, const U8* extHeader);
 
-/** The Web Server function is responsible for parsing incoming HTTP
-    requests and upgrading HTTP requests to WebSocket
-    connections.
-
-    It's main functionality is designed for upgrading an HTTPS request
-    to a WebSocket connection; however, it also includes basic
-    functionality for responding to HTTP static content requests such
-    as fetching HTML files, JavaScript code, etc.
-
-    <b>Note:</b> WssProtocolHandshake#fetchPage must have been
-    initialized for the function to respond to HTTP GET requests.
+/** Parse an HTTP request and handle a WebSocket upgrade. To serve static
+    files such as HTML and JavaScript in response to HTTP GET requests,
+    supply a WssProtocolHandshake#fetchPage callback.
 
     WebSocket upgrades require GET, HTTP/1.1, Host, the Upgrade/Connection
     tokens, version 13, and a base64 key encoding 16 bytes. Invalid upgrades
@@ -479,19 +461,15 @@ U8* MS_respCT(MS* o, int* dlen, int contentLen, const U8* extHeader);
  */
 int MS_webServer(MS *o, WssProtocolHandshake* wph);
 
-/** Prepare sending a WebSocket frame using one of MS_sendBin or
-    MS_sendText. This function returns a pointer to the SharkSSL send
-    buffer, offset to the start of the WebSocket's payload
-    data. The maximum payload data is returned in 'maxSize'.
+/** Reserve space for a WebSocket frame. Write the payload into the returned
+    buffer, then call MS_sendBin or MS_sendText.
 
     \param o Minnow Server instance.
     
-    \param extSize is a Boolean value that should be set to FALSE if
-    the payload will be less than or equal to 125 bytes. The parameter
-    must be set to TRUE if the payload will be greater than 125 bytes.
-
-    \param maxSize is an out value set to the SharkSSL buffer size
-    minus the WebSocket frame size.
+    \param extSize Use FALSE for payloads of up to 125 bytes and TRUE for
+    larger payloads.
+    \param maxSize Receives the send buffer capacity in bytes minus the
+    WebSocket frame header.
 
     \return The SharkSSL send buffer, offset to the start of the
     WebSocket's payload data. This function cannot fail.
@@ -505,8 +483,8 @@ int MS_send(MS* o, U8 opCode, int len);
 
     \param o Minnow Server instance.
 
-    \param len is the length of the buffer you copied into the pointer
-    returned by #MS_prepSend.
+    \param len Number of payload bytes you wrote into the buffer from
+    #MS_prepSend.
 
     \return The data length 'len' on success or an \link MSLibErrCodes
     Error Code \endlink on error.
@@ -520,8 +498,8 @@ int MS_send(MS* o, U8 opCode, int len);
 
     \param o Minnow Server instance.
 
-    \param len is the length of the buffer you copied into the pointer
-    returned by #MS_prepSend.
+    \param len Number of payload bytes you wrote into the buffer from
+    #MS_prepSend.
 
     \return The data length 'len' on success or an \link MSLibErrCodes
     Error Code \endlink on error.
@@ -588,27 +566,22 @@ int MS_write(MS *o, U8 opCode,const void* data,int len);
  */
 int MS_close(MS *o, int statusCode);
 
-/** Waits for WebSocket frames sent by the peer side. The function
-    returns when data is available or on timeout. The function returns
-    zero on timeout, but the peer can send zero length frames, so you must
-    verify that it is a timeout by checking the status of
-    WssReadState#isTimeout.
-  
-    The WebSocket protocol is frame based, but the function can return
-    a fragment before the complete WebSocket frame is received if the frame
-    sent by the peer is larger than the SharkSSL receive buffer. The
-    frame length is returned in WssReadState#frameLen, and the data
-    consumed thus far is returned in WssReadState#bytesRead. The
-    complete frame is consumed when frameLen == bytesRead.
+/** Wait for a WebSocket frame from the peer. If the call returns zero,
+    check WssReadState#isTimeout to distinguish a timeout from an empty
+    frame.
+
+    If the frame exceeds the receive buffer size, you can read it in parts.
+    WssReadState#frameLen gives the frame length and WssReadState#bytesRead
+    counts the bytes read so far. When the counts match, you have the whole
+    frame.
 
     \param o Minnow Server instance.
-    \param buf is a pointer set to the SharkSSL receive buffer, offset
-    to the start of the WebSocket payload data.
-    \param timeout in milliseconds. The timeout can be set to #INFINITE_TMO.
+    \param buf Receives a pointer to the payload in the SharkSSL receive
+    buffer.
+    \param timeout Timeout in milliseconds, or #INFINITE_TMO.
 
-    \return The payload data length or zero for zero length frames and
-    timeout.  The function returns one of the See \link MSLibErrCodes
-    Error Codes \endlink on error.
+    \return Payload length in bytes, zero for an empty frame or timeout, or
+    an \link MSLibErrCodes error code \endlink on failure.
     An incomplete control frame that reaches the read timeout closes with
     status 1001. Ordinary data frames may continue after a timeout.
 */

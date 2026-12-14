@@ -92,7 +92,8 @@ help:
 	@echo "make minnow  -> Build the Minnow Server reference example"
 	@echo "make minnow USE_SHARKSSL=0 -> HTTP and WebSockets using the SMQ socket port"
 	@echo "make minnow USE_SHARKSSL=1 -> HTTPS and secure WebSockets using SharkSSL"
-	@echo "make packwww -> Pack the www directory and replace ../src/index.c"
+	@echo "make packwww -> Upload www to realtimelogic.info and replace ../src/index.c"
+	@echo "make minnow AUTO_PACKWWW=0 -> Use ../src/index.c without uploading www"
 	@echo "make clean   -> Remove object files and executable"
 	@echo "Build with debug information: make minnow build=debug"
 
@@ -104,18 +105,25 @@ minnow: $(OBJ)
 
 packwwwifchanged: ../src/index.c
 
-# minnow above depends on ../src/index.c. This section auto builds
-# ../src/index.c if any www files are updated.
+# A newer web file normally triggers an upload. Disable just this rule
+# for offline builds so Make still recompiles a replaced index.c.
+ifneq ($(AUTO_PACKWWW),0)
 WWWDIRS := $(shell find ../../www -type d)
 WWWFILES = $(foreach dir,$(WWWDIRS),$(wildcard $(dir)/*))
 ../src/index.c: $(WWWFILES)
 	$(MAKE) packwww
+endif
 
-packwww: $(ODIR)
+packwww:
+	@mkdir -p obj
+	@rm -f obj/www.zip obj/index.c
 	@echo "Zipping the 'www' directory...."
 	cd ../..&&zip -r example/make/obj/www.zip www
 	@echo "Uploading the zipped 'www' directory to the HTML amalgamator..."
-	cd obj&&curl --progress-bar -F download=true -F jsc=SIMPLE -F zip=true -F upload=@www.zip https://realtimelogic.info/htmla/ --output index.c 2>&1
+	cd obj && curl --fail --show-error --progress-bar -F download=true -F jsc=SIMPLE \
+		-F zip=true -F upload=@www.zip https://realtimelogic.info/htmla/ --output index.c
+	@grep -q '^static const U8 indexPage\[\]' obj/index.c && grep -q '^fetchPage(' obj/index.c || { \
+		echo "Unexpected response from the HTML amalgamator. Keeping ../src/index.c." >&2; exit 1; }
 	@echo "Replacing ../src/index.c with the new amalgamated file"
 	mv obj/index.c ../src/
 

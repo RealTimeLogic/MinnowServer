@@ -1,68 +1,52 @@
-# Minnow Server Reference Platform Specification
+# Messages in the Minnow example
 
-The following details the communication API, the security concept used by the reference platform for storing credentials on a device, and the authentication mechanism used.
+The [browser](../www/js/interactions.js) and [C example](../example/src/MinnowRefPlatMain.c) exchange text messages in JavaScript Object Notation (JSON). Each message is a two-element array. The first element is a string naming the message. The second is its data.
 
-## Asynchronous JSON Communication
+For example, the browser sends `["setled",{"id":1,"on":true}]` to switch LED 1 on. The device reports the new state in the same format.
 
-A message is an array of two elements, the message-name and the message body. The message body may be a primitive type, an object or array.
+## Login and initial state
 
-For an introduction to the JSON Communication concept, see the [Minnow Server tutorial: How to Communicate Between the Browser and Device using WebSockets](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#communicate)
+| Message | Sent by | Data |
+| --- | --- | --- |
+| `devname` | Device | An array containing one string, the device's display name. |
+| `nonce` | Device | A string containing a 12-byte challenge encoded in Base64. The device sends a challenge after `devname` and another if the login fails. |
+| `auth` | Browser | An object with `name` (username string) and `hash` (40 hexadecimal characters representing the 20-byte reply). |
+| `ledinfo` | Device | An object with a `leds` array. Each LED has an integer `id`, a string `name`, a string `color` and a boolean `on`. This message tells the browser that login succeeded. |
+| `settemp` | Device | An integer in tenths of a degree Celsius. The device sends the initial temperature and subsequent changes. |
+| `setled` | Either | An object with `id` (integer from `ledinfo`) and `on` (boolean). |
 
-* **Message devname** sent from device to browser after connection establishment: ["devname",["the-device-name"]]
-* **Message nonce** is sent from device to browser just after sending **devname** or each time the user provides wrong credentials: ["nonce"," b64-encoded-12-byte-nonce "]. See authentication and password management below for more information on how the nonce is used.
-* **Message auth** is sent from browser to client: ["auth", {name:"string",hash:"string"}], where the hash is a 40 byte long password hash in hex form (a 20 byte SHA-1 hash)
-* **Message ledinfo** is sent from device to browser if the authentication was successful: ["ledinfo", {"leds" : [...]}], where ... is one or several objects of type {"name":"ledname","id":number, "color":"string", "on":boolean}
-* **Message setled** is sent from both browser and device. The browser sends this to the device when a user clicks a button. The device sends **setled** as an ack when receiving **setled** or when a button is clicked directly in the device. The UI state should be updated when the browser receives **setled**. Message structure: ["setled", {"id":number,"on":boolean}], where id is a number from the **ledinfo** message.
-* **Message settemp** is sent from device to browser when temperature changes: ["settemp", number]
-* **Message uploadack** is sent from the device to the client as a response to the two binary frames **Upload** and **UploadEOF** sent from the client to the server: ["uploadack", number], where number is how many binary chunks the server has received so far. One **uploadack** is sent for each 10 binary **Upload** messages received. The message is used for flow control in the client. See binary frames for details.
-* **Message AJAX** an AJAX encapsulated message. The data sent from the client to the server includes: ["AJAX", [service, rpcID, args]], where args is an array with a copy of the arguments passed into the AJAX function. The response data sent from the server to the client includes: ["AJAX", [rpcID, response]], where response is an object, array, or primitive type and is the data sent as a response message by the inquired AJAX service.
+### Authentication and password management
 
-## AJAX over WebSockets
+A nonce is a value the device sends for one login attempt. In this demo, the browser computes a SHA-1 hash of the password. It appends the decoded nonce to the 20 raw bytes of the hash. It then hashes those 32 bytes with SHA-1 and sends the result as hexadecimal text.
 
-The example supports AJAX in addition to providing asynchronous JSON communication. AJAX is an encapsulated message sent over the asynchronous JSON WebSocket connection bus. AJAX is a type of remote procedure call that includes a request and response. The included AJAX over WebSockets functionality is virtually identical to the example code provided in the [AJAX over WebSockets tutorial](https://makoserver.net/articles/AJAX-over-WebSockets) .
+These details help you write a compatible client. For a product, use a current [password storage design](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
 
-**AJAX messages:**
-* **math/add** - identical to math/add in the AJAX over WebSockets tutorial
-* **math/subtract** - identical to math/subtract in the AJAX over WebSockets tutorial
-* **math/mul** - multiply
-* **math/div** - divide
-* **auth/setcredentials** is sent when the user sets a new username/password. The AJAX function is called with four arguments ajax(curUname, curPwd, newUname, newPwd). The response is boolean true or an AJAX exception.
+The host example stores the SHA-1 hashes of the username and password in `CREDENTIALS.SHA1` in its working directory after a credential change. Treat that file as sensitive. The [initial demo login](../README.md#try-the-controls) applies when there are no saved credentials.
 
-## Binary Messages
+The login exchange does not encrypt the page, the commands or a password change. The change request contains the old and new passwords as strings. Use [HTTPS and secure WebSockets](HTTPS.md) with a trusted certificate and keep real credentials out of this demo.
 
-In addition to the JSON text frames, binary frames are used when sending binary data. The binary data is sent from the client to the server when the user uploads new firmware. The Web Interface supports drag and drop firmware upload. The upload is split into chunks by the JavaScript client and sent over the WebSocket connection as binary frames. A binary frame includes the message type as the first byte and is one of **Upload** or **UploadEOF**, where **UploadEOF** signals the end of the binary firmware upload. WebSockets and TCP/IP support flow control, but the API provided in browsers for sending WebSockets does not. The browser's JavaScript WebSocket API does not specify what happens to large amounts of queued data inside the browser and some browsers fail when too much data is queued. For this reason, the firmware upgrade logic includes flow control. The device sends the JSON message **uploadack** for each tenth binary message received. The JavaScript client code is designed such that a maximum of 20 messages is queued at any time.
+## Requests and replies
 
-## Authentication and Password Management
+The calculator needs a reply to a particular calculation. The example calls these messages `AJAX`. They travel over the same WebSocket as the LED and temperature events. A numeric request ID lets [connection.js](../www/js/connection.js) match each reply to its request.
 
-The example includes logic that makes it more difficult for an attacker to eavesdrop and extract the credentials from the device. We use [SHA-1](https://en.wikipedia.org/wiki/SHA-1) hashing for making it difficult to both extract the credentials from the device and eavesdrop on the credentials.
+| Direction | Example |
+| --- | --- |
+| Request | `["AJAX",["math/add",7,[2,3]]]` |
+| Success | `["AJAX",[7,{"rsp":5}]]` |
+| Another request | `["AJAX",["math/div",8,[2,0]]]` |
+| Error | `["AJAX",[8,{"err":"Divide by zero!"}]]` |
 
-For an introduction to the secure authentication concept, see the [Minnow Server tutorial: How to Authenticate the User](https://realtimelogic.com/articles/Creating-SinglePage-Apps-with-the-Minnow-Server#authenticate)
+To reproduce the second request in the browser, enter `2 ÷ 0.0`. The calculator clears a lone `0` from its input buffer, so that entry sends `null` in place of the number.
 
-There are several security aspects one must consider when dealing with credentials, such as:
+A request contains the service name (string), request ID (integer) and arguments (array). The reply contains the same ID and an object with either `rsp` (the result) or `err` (an error string).
 
-* Storing credentials on the device in cleartext or in an encrypted form
-* Preventing an eavesdropper from recording credentials when authenticating
-* Preventing an eavesdropper from recording credentials when setting new credentials
+- `math/add`, `math/subtract`, `math/mul` and `math/div` each take two numbers and return a number. Division by zero returns an error.
+- `auth/setcredentials` takes four strings in order, the current username and password followed by the new username and password. Success returns the boolean `true`. On failure the caller receives an error.
 
-**Note:** the default username and password embedded in the server code is "root" and "password". These credentials are disabled as soon as the user sets his own personal credentials.
+## Binary uploads
 
-**Credentials stored on the device:**
+The browser sends file data in chunks of up to 1,400 bytes. Each binary message starts with one extra byte that tells the device whether more data follows. The browser sends `1` for each intermediate chunk and `2` for the last one.
 
-An attacker may attempt to directly extract the stored credentials from a device that has been physically compromised. Username and passwords stored in clear text are easy to find when an attacker has physical access to a device. To make it much more difficult to find the stored credentials, the credentials are not stored as strings since strings are easy for an attacker to find. Instead, the username and password are each stored as a 20 byte SHA-1 hash. You may find ways to store the 40 byte data array together with other binary data, making it very difficult for an attacker to find the two SHA-1 hashes. Note that using SHA-1 or any other hashing algorithm should not be considered encryption since the two SHA-1 hashes, if compromised, can effectively be used as credentials when authenticating with the server.
+The device acknowledges every tenth chunk and the final chunk. For example, `["uploadack",10]` confirms receipt of the first ten chunks. The count covers the entire upload so far. The browser limits the queue to 20 unacknowledged messages at a time.
 
-**When user sends login credentials to the device:**
-
-The password is not sent in cleartext when the user authenticates with the server. Instead, the password is sent as a SHA-1 hash. However, a simple SHA-1 on the password does not prevent relay attacks since an eavesdropper could simply record the SHA-1 hash and use this to login to the device. To prevent relay attacks, the device sends a nonce (one time key) to the client for each login attempt. The client creates a SHA-1 hash by combining the password with the nonce, thus preventing relay attacks.
-
-The client must perform two SHA-1 hash calculations since the device stores the credentials as a SHA-1 hash. The device would not be able to verify the password if the client did not perform a double hash calculation.
-
-The SHA-1 password hash sent by the client to the server is calculated as follows:
-
-SHA-1(SHA-1(password) + nonce)
-
-**When user sends new credentials to the device:**
-
-The credentials are sent in cleartext from the client to the server when the user sets new credentials. Performing a SHA-1 hash on the password would not help since the hashed SHA-1 password would effectively be a password an eavesdropper could use.
-
-This means that there is a security problem when a user sets new credentials and when the WebSocket connection is not protected by TLS. Setting new credentials will in most cases only be performed one time when the device is used for the first time, making it less likely to be compromised. However, if security is important, consider using TLS to protect the WebSocket connection.
-
+The host writes the data to `FIRMWARE.bin` in its working directory. If the final chunk arrives in several reads, the example can acknowledge it early and send an extra acknowledgment. Treat the count as a progress indicator. The demo does not verify a firmware signature or install an update.
